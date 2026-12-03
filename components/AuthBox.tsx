@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -36,7 +35,6 @@ const roleKeys: RoleOption[] = [
 ];
 
 export default function AuthBox() {
-  const router = useRouter();
   const { t } = useLang();
 
   const [mode, setMode] = useState<Mode>("login");
@@ -175,8 +173,7 @@ export default function AuthBox() {
         return;
       }
 
-      router.push("/dashboard");
-      router.refresh();
+      window.location.assign("/");
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
@@ -184,7 +181,7 @@ export default function AuthBox() {
   }
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl">
+    <div className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
           {mode === "reset" ? (
@@ -254,7 +251,8 @@ export default function AuthBox() {
 
       {demoOtp && (
         <div className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-center text-xs text-blue-900">
-          Demo OTP: <strong className="text-base tracking-widest">{demoOtp}</strong>
+          Demo OTP:{" "}
+          <strong className="text-base tracking-widest">{demoOtp}</strong>
         </div>
       )}
 
@@ -359,7 +357,7 @@ export default function AuthBox() {
               <select
                 value={countryCode}
                 onChange={(e) => setCountryCode(e.target.value)}
-                className="w-28 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
+                className="w-36 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
               >
                 {COUNTRY_CODES.map((c) => (
                   <option key={c.code} value={c.code}>
