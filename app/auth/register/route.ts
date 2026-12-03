@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createSessionToken, SESSION_COOKIE_NAME } from "@/lib/auth";
+import { isValidInternationalPhone, normalizePhone } from "@/lib/phone";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 const ALLOWED_ROLES: Role[] = [
   "HOUSEHOLD",
@@ -13,10 +15,19 @@ const ALLOWED_ROLES: Role[] = [
 
 export async function POST(req: Request) {
   try {
+    const ip = req.headers.get("x-forwarded-for") || "local";
+    if (!checkRateLimit(`register:${ip}`, 15, 15 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: "Too many registration attempts. Please try again later." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
     const {
       fullName,
       phone,
+      countryCode,
       email,
       password,
       role,
@@ -25,7 +36,7 @@ export async function POST(req: Request) {
       otpChannel,
     } = body;
 
-    const cleanPhone = String(phone || "").trim();
+    const cleanPhone = normalizePhone(countryCode || "+251", String(phone || ""));
     const cleanEmail = email ? String(email).trim().toLowerCase() : null;
     const cleanOtp = String(otpCode || "").trim();
     const channel = otpChannel === "EMAIL" ? "EMAIL" : "SMS";
@@ -34,6 +45,13 @@ export async function POST(req: Request) {
     if (!fullName || !cleanPhone || !password || !role || !cleanOtp || !target) {
       return NextResponse.json(
         { error: "All required fields including 6-digit OTP are needed." },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidInternationalPhone(cleanPhone)) {
+      return NextResponse.json(
+        { error: "Invalid international phone number format." },
         { status: 400 }
       );
     }
@@ -71,8 +89,17 @@ export async function POST(req: Request) {
       );
     }
 
-    const existingPhone = await prisma.user.findUnique({
-      where: { phone: cleanPhone },
+    const legacyLocal = cleanPhone.startsWith("+251")
+      ? `0${cleanPhone.slice(4)}`
+      : null;
+
+    const existingPhone = await prisma.user.findFirst({
+      where: {
+        OR: [
+          { phone: cleanPhone },
+          ...(legacyLocal ? [{ phone: legacyLocal }] : []),
+        ],
+      },
     });
     if (existingPhone) {
       return NextResponse.json(
@@ -129,6 +156,7 @@ export async function POST(req: Request) {
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
     });

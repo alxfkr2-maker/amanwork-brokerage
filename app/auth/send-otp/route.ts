@@ -1,26 +1,40 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { sendOtpMessage } from "@/lib/otp";
+import { isValidInternationalPhone, normalizePhone } from "@/lib/phone";
+import { checkRateLimit } from "@/lib/rateLimit";
 
 export async function POST(req: Request) {
   try {
-    const { target, channel, purpose } = await req.json();
+    const ip = req.headers.get("x-forwarded-for") || "local";
+    if (!checkRateLimit(`otp:${ip}`, 15, 15 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: "Too many OTP requests. Please try again later." },
+        { status: 429 }
+      );
+    }
+
+    const { target, countryCode, channel, purpose } = await req.json();
     const cleanChannel = channel === "EMAIL" ? "EMAIL" : "SMS";
+
     const cleanTarget =
       cleanChannel === "EMAIL"
         ? String(target || "").trim().toLowerCase()
-        : String(target || "").trim();
+        : normalizePhone(countryCode || "+251", String(target || ""));
 
-    if (cleanChannel === "EMAIL" && !cleanTarget.includes("@")) {
+    if (cleanChannel === "EMAIL" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTarget)) {
       return NextResponse.json(
         { error: "Please enter a valid email address." },
         { status: 400 }
       );
     }
 
-    if (cleanChannel === "SMS" && cleanTarget.length < 9) {
+    if (cleanChannel === "SMS" && !isValidInternationalPhone(cleanTarget)) {
       return NextResponse.json(
-        { error: "Please enter a valid phone number." },
+        {
+          error:
+            "Please enter a valid international phone number (e.g., +251911223344 or +14155552671).",
+        },
         { status: 400 }
       );
     }
@@ -32,14 +46,24 @@ export async function POST(req: Request) {
       );
     }
 
+    const legacyLocal =
+      cleanChannel === "SMS" && cleanTarget.startsWith("+251")
+        ? `0${cleanTarget.slice(4)}`
+        : null;
+
     const existingUser =
       cleanChannel === "EMAIL"
         ? await prisma.user.findUnique({
             where: { email: cleanTarget },
             select: { id: true },
           })
-        : await prisma.user.findUnique({
-            where: { phone: cleanTarget },
+        : await prisma.user.findFirst({
+            where: {
+              OR: [
+                { phone: cleanTarget },
+                ...(legacyLocal ? [{ phone: legacyLocal }] : []),
+              ],
+            },
             select: { id: true },
           });
 

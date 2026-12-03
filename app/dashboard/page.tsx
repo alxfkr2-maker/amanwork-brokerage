@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function DashboardPage() {
   const session = await getCurrentUser();
   if (!session) {
-    redirect("/auth");
+    redirect("/");
   }
 
   const user = await prisma.user.findUnique({
@@ -24,7 +24,7 @@ export default async function DashboardPage() {
   });
 
   if (!user) {
-    redirect("/auth");
+    redirect("/");
   }
 
   return <DashboardClient user={user} />;

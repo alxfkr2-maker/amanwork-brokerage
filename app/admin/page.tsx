@@ -11,6 +11,9 @@ import {
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  TrendingUp,
+  Users,
+  Wallet,
   X,
 } from "lucide-react";
 
@@ -60,10 +63,18 @@ interface AdminPayment {
   escrow: { paymentRef: string | null } | null;
 }
 
+interface AdminStats {
+  totalUsers: number;
+  verifiedUsers: number;
+  activeEscrowTotal: number;
+  totalRevenueEarned: number;
+}
+
 export default function AdminPage() {
   const [docs, setDocs] = useState<AdminDoc[]>([]);
   const [jobs, setJobs] = useState<AdminJob[]>([]);
   const [payments, setPayments] = useState<AdminPayment[]>([]);
+  const [stats, setStats] = useState<AdminStats | null>(null);
   const [error, setError] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -73,10 +84,11 @@ export default function AdminPage() {
     let cancelled = false;
 
     async function fetchAdminData() {
-      const [docRes, jobRes, payRes] = await Promise.all([
+      const [docRes, jobRes, payRes, statsRes] = await Promise.all([
         fetch("/api/admin/verifications"),
         fetch("/api/admin/jobs"),
         fetch("/api/admin/payments"),
+        fetch("/api/admin/stats"),
       ]);
       if (cancelled) return;
 
@@ -96,6 +108,10 @@ export default function AdminPage() {
       if (payRes.ok) {
         const p = await payRes.json();
         setPayments(p.payments || []);
+      }
+      if (statsRes.ok) {
+        const s = await statsRes.json();
+        setStats(s);
       }
       setLoading(false);
     }
@@ -163,10 +179,10 @@ export default function AdminPage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
-              Admin Verification & Moderation Panel
+              Executive Admin & Governance Panel
             </h1>
             <p className="text-sm text-slate-500">
-              Verify IDs, moderate jobs, and confirm Telebirr / Anbessa payments
+              Platform KPIs, ID verifications, job moderation & payment control
             </p>
           </div>
         </div>
@@ -179,15 +195,47 @@ export default function AdminPage() {
               <ShieldAlert className="h-5 w-5" />
               {error}
             </div>
-            <p className="mt-2 text-xs text-red-700">
-              Tip: Change your user role to <strong>ADMIN</strong> in Neon /
-              Prisma Studio.
-            </p>
           </div>
         )}
 
         {!loading && !error && (
           <>
+            {/* Executive KPI Cards */}
+            {stats && (
+              <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <Users className="mb-2 h-6 w-6 text-blue-600" />
+                  <p className="text-xs text-slate-500">Total Users</p>
+                  <p className="text-2xl font-extrabold text-slate-900">
+                    {stats.totalUsers}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <BadgeCheck className="mb-2 h-6 w-6 text-emerald-600" />
+                  <p className="text-xs text-slate-500">Verified Accounts</p>
+                  <p className="text-2xl font-extrabold text-emerald-700">
+                    {stats.verifiedUsers}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <Wallet className="mb-2 h-6 w-6 text-amber-600" />
+                  <p className="text-xs text-slate-500">Active Escrow Held</p>
+                  <p className="text-2xl font-extrabold text-slate-900">
+                    {stats.activeEscrowTotal.toLocaleString()} ETB
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-950 p-5 text-white shadow-sm">
+                  <TrendingUp className="mb-2 h-6 w-6 text-emerald-400" />
+                  <p className="text-xs text-emerald-200">
+                    10% Revenue Earned
+                  </p>
+                  <p className="text-2xl font-extrabold text-emerald-400">
+                    {stats.totalRevenueEarned.toLocaleString()} ETB
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Section 1: Telebirr / Anbessa Manual Payment Confirmations */}
             <h2 className="mb-3 mt-6 flex items-center gap-2 text-lg font-bold text-slate-900">
               <Smartphone className="h-5 w-5 text-blue-600" />
