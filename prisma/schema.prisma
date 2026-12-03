@@ -30,6 +30,7 @@ enum WorkerCategory {
 
 enum ContractStatus {
   PENDING_PAYMENT
+  PAYMENT_REVIEW   // Telebirr/Anbessa Ref ተላኢኹ Admin የረጋግጽ ኣሎ
   ESCROW_HELD      // ገንዘቡ በሲስተሙ (Escrow) ተይዟል
   ACTIVE
   COMPLETED
@@ -38,6 +39,7 @@ enum ContractStatus {
 }
 
 enum EscrowStatus {
+  PENDING_CONFIRM
   HELD
   RELEASED
   REFUNDED

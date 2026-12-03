@@ -9,10 +9,12 @@ import {
   Briefcase,
   CheckCircle2,
   Clock,
+  ExternalLink,
   Lock,
   MapPin,
   PlusCircle,
   ShieldCheck,
+  Smartphone,
   Star,
   Users,
 } from "lucide-react";
@@ -56,6 +58,13 @@ interface ContractItem {
   reviews: { reviewerId: string; rating: number; comment: string | null }[];
 }
 
+const TELEBIRR_NUMBER =
+  process.env.NEXT_PUBLIC_TELEBIRR_NUMBER || "0911-00-00-00";
+const ANBESSA_ACCOUNT =
+  process.env.NEXT_PUBLIC_ANBESSA_ACCOUNT || "1000-xxxx-xxxx (Lion Bank)";
+const ACCOUNT_NAME =
+  process.env.NEXT_PUBLIC_ACCOUNT_NAME || "AmanWork Brokerage";
+
 function JobsWorkspace() {
   const { t } = useLang();
   const searchParams = useSearchParams();
@@ -88,6 +97,11 @@ function JobsWorkspace() {
   const [workersNeeded, setWorkersNeeded] = useState("1");
   const [wageAmount, setWageAmount] = useState("3500");
   const [wageUnit, setWageUnit] = useState("MONTHLY");
+
+  // Manual Telebirr / Anbessa Bank state per contract
+  const [manualOpen, setManualOpen] = useState<Record<string, boolean>>({});
+  const [manualMethod, setManualMethod] = useState<Record<string, string>>({});
+  const [manualRef, setManualRef] = useState<Record<string, string>>({});
 
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
@@ -208,6 +222,36 @@ function JobsWorkspace() {
     await handleEscrowAction(contractId, "PAY_ESCROW");
   }
 
+  async function handleManualSubmit(contractId: string) {
+    setErr("");
+    setMsg("");
+    const method = manualMethod[contractId] || "TELEBIRR";
+    const paymentRef = manualRef[contractId] || "";
+
+    const res = await fetch("/api/contracts", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contractId,
+        action: "SUBMIT_MANUAL_PAYMENT",
+        method,
+        paymentRef,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      setErr(data.error || "Failed to submit payment reference.");
+      return;
+    }
+
+    setMsg(
+      "Payment reference submitted! Admin will verify your Telebirr / Anbessa transfer shortly."
+    );
+    setManualOpen({ ...manualOpen, [contractId]: false });
+    setRefreshKey((k) => k + 1);
+  }
+
   async function handleEscrowAction(
     contractId: string,
     action: "PAY_ESCROW" | "RELEASE_ESCROW" | "REFUND_ESCROW"
@@ -226,7 +270,7 @@ function JobsWorkspace() {
     }
     if (action === "PAY_ESCROW")
       setMsg(
-        "Escrow funded (Simulation mode — add CHAPA_SECRET_KEY in .env for live Chapa)."
+        "Escrow funded (Simulation mode — use Telebirr / Anbessa Bank or add Chapa Key)."
       );
     if (action === "RELEASE_ESCROW")
       setMsg("Escrow funds released! Contract marked Completed.");
@@ -520,13 +564,35 @@ function JobsWorkspace() {
 
                       <div className="flex flex-col gap-2">
                         {isEmployer && c.status === "PENDING_PAYMENT" && (
-                          <button
-                            onClick={() => handleChapaPay(c.id)}
-                            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                          >
-                            <Lock className="h-4 w-4" />
-                            {t.jobs.payChapaBtn}
-                          </button>
+                          <>
+                            <button
+                              onClick={() =>
+                                setManualOpen({
+                                  ...manualOpen,
+                                  [c.id]: !manualOpen[c.id],
+                                })
+                              }
+                              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700"
+                            >
+                              <Smartphone className="h-4 w-4" />
+                              Pay via Telebirr / Anbessa Bank
+                            </button>
+
+                            <button
+                              onClick={() => handleChapaPay(c.id)}
+                              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              <Lock className="h-4 w-4" />
+                              {t.jobs.payChapaBtn}
+                            </button>
+                          </>
+                        )}
+
+                        {c.status === "PAYMENT_REVIEW" && (
+                          <span className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-3 py-2 text-xs font-bold text-amber-800">
+                            <Clock className="h-4 w-4" />
+                            Waiting for Admin Payment Confirm
+                          </span>
                         )}
 
                         {isEmployer && c.status === "ESCROW_HELD" && (
@@ -552,6 +618,78 @@ function JobsWorkspace() {
                         )}
                       </div>
                     </div>
+
+                    {/* Manual Telebirr SuperApp / Anbessa Bank Box */}
+                    {isEmployer &&
+                      c.status === "PENDING_PAYMENT" &&
+                      manualOpen[c.id] && (
+                        <div className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-bold text-blue-950">
+                              Send{" "}
+                              {c.totalEscrowAmount.toLocaleString()}{" "}
+                              {t.common.etb} to:
+                            </p>
+                            <a
+                              href="https://bit.ly/telebirr_SuperApp"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 font-bold text-white hover:bg-blue-800"
+                            >
+                              Open Telebirr SuperApp
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </a>
+                          </div>
+
+                          <div className="mt-2 space-y-1 text-blue-900">
+                            <p>
+                              • <strong>Telebirr:</strong> {TELEBIRR_NUMBER} (
+                              {ACCOUNT_NAME})
+                            </p>
+                            <p>
+                              • <strong>Anbessa / Lion Bank:</strong>{" "}
+                              {ANBESSA_ACCOUNT} ({ACCOUNT_NAME})
+                            </p>
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <select
+                              value={manualMethod[c.id] || "TELEBIRR"}
+                              onChange={(e) =>
+                                setManualMethod({
+                                  ...manualMethod,
+                                  [c.id]: e.target.value,
+                                })
+                              }
+                              className="rounded-xl border border-blue-300 bg-white px-3 py-2 font-semibold"
+                            >
+                              <option value="TELEBIRR">Telebirr SuperApp</option>
+                              <option value="ANBESSA_BANK">
+                                Anbessa / Lion Bank
+                              </option>
+                              <option value="CBE">CBE / CBE Birr</option>
+                            </select>
+                            <input
+                              type="text"
+                              placeholder="Enter Transaction Ref / FT No. (e.g., BGA9283...)"
+                              value={manualRef[c.id] || ""}
+                              onChange={(e) =>
+                                setManualRef({
+                                  ...manualRef,
+                                  [c.id]: e.target.value,
+                                })
+                              }
+                              className="flex-1 rounded-xl border border-blue-300 bg-white px-3 py-2"
+                            />
+                            <button
+                              onClick={() => handleManualSubmit(c.id)}
+                              className="rounded-xl bg-slate-900 px-4 py-2 font-bold text-white hover:bg-emerald-700"
+                            >
+                              Submit Reference
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                     {c.status === "COMPLETED" && !alreadyReviewed && (
                       <div className="mt-4 border-t border-slate-100 pt-4">

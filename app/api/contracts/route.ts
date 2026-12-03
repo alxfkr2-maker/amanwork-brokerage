@@ -68,7 +68,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const commissionRate = 0.1; // 10% Standardized Commission
+    const commissionRate = 0.1;
     const commissionAmount = Math.round(finalWage * commissionRate);
     const totalEscrowAmount = finalWage + commissionAmount;
 
@@ -102,7 +102,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { contractId, action } = await req.json();
+    const { contractId, action, method, paymentRef } = await req.json();
     const contract = await prisma.contract.findUnique({
       where: { id: contractId },
       include: { escrow: true },
@@ -110,6 +110,54 @@ export async function PATCH(req: Request) {
 
     if (!contract) {
       return NextResponse.json({ error: "Contract not found" }, { status: 404 });
+    }
+
+    if (action === "SUBMIT_MANUAL_PAYMENT") {
+      if (contract.employerId !== session.userId) {
+        return NextResponse.json(
+          { error: "Only the employer can submit payment proof." },
+          { status: 403 }
+        );
+      }
+      if (contract.status !== "PENDING_PAYMENT") {
+        return NextResponse.json(
+          { error: "Contract is not awaiting payment." },
+          { status: 400 }
+        );
+      }
+      const cleanRef = String(paymentRef || "").trim();
+      const cleanMethod = String(method || "TELEBIRR").trim();
+      if (cleanRef.length < 4) {
+        return NextResponse.json(
+          { error: "Please enter a valid Transaction Reference number." },
+          { status: 400 }
+        );
+      }
+
+      const [updated] = await prisma.$transaction([
+        prisma.contract.update({
+          where: { id: contractId },
+          data: { status: "PAYMENT_REVIEW" },
+        }),
+        prisma.escrowTransaction.upsert({
+          where: { contractId },
+          update: {
+            amountHeld: contract.totalEscrowAmount,
+            commissionFee: contract.commissionAmount,
+            paymentRef: `${cleanMethod}: ${cleanRef}`,
+            status: "PENDING_CONFIRM",
+          },
+          create: {
+            contractId,
+            amountHeld: contract.totalEscrowAmount,
+            commissionFee: contract.commissionAmount,
+            paymentRef: `${cleanMethod}: ${cleanRef}`,
+            status: "PENDING_CONFIRM",
+          },
+        }),
+      ]);
+
+      return NextResponse.json({ contract: updated });
     }
 
     if (action === "PAY_ESCROW") {
@@ -131,8 +179,15 @@ export async function PATCH(req: Request) {
           where: { id: contractId },
           data: { status: "ESCROW_HELD" },
         }),
-        prisma.escrowTransaction.create({
-          data: {
+        prisma.escrowTransaction.upsert({
+          where: { contractId },
+          update: {
+            amountHeld: contract.totalEscrowAmount,
+            commissionFee: contract.commissionAmount,
+            paymentRef: `CHAPA-SIM-${Date.now()}`,
+            status: "HELD",
+          },
+          create: {
             contractId,
             amountHeld: contract.totalEscrowAmount,
             commissionFee: contract.commissionAmount,

@@ -6,9 +6,11 @@ import Link from "next/link";
 import {
   ArrowLeft,
   BadgeCheck,
+  Briefcase,
   Check,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   X,
 } from "lucide-react";
 
@@ -31,8 +33,37 @@ interface AdminDoc {
   };
 }
 
+interface AdminJob {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  location: string;
+  workersNeeded: number;
+  wageAmount: number;
+  wageUnit: string;
+  moderationStatus: "PENDING" | "APPROVED" | "REJECTED";
+  employer: {
+    fullName: string;
+    phone: string;
+    role: string;
+    isVerified: boolean;
+  };
+}
+
+interface AdminPayment {
+  id: string;
+  totalEscrowAmount: number;
+  commissionAmount: number;
+  employer: { fullName: string; phone: string };
+  worker: { fullName: string; phone: string };
+  escrow: { paymentRef: string | null } | null;
+}
+
 export default function AdminPage() {
   const [docs, setDocs] = useState<AdminDoc[]>([]);
+  const [jobs, setJobs] = useState<AdminJob[]>([]);
+  const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [error, setError] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -41,29 +72,41 @@ export default function AdminPage() {
   useEffect(() => {
     let cancelled = false;
 
-    async function fetchDocs() {
-      const res = await fetch("/api/admin/verifications");
+    async function fetchAdminData() {
+      const [docRes, jobRes, payRes] = await Promise.all([
+        fetch("/api/admin/verifications"),
+        fetch("/api/admin/jobs"),
+        fetch("/api/admin/payments"),
+      ]);
       if (cancelled) return;
 
-      if (res.status === 403) {
+      if (docRes.status === 403 || jobRes.status === 403) {
         setError("Access Denied: Only ADMIN accounts can view this page.");
         setLoading(false);
         return;
       }
-      if (res.ok) {
-        const data = await res.json();
-        setDocs(data.docs || []);
+      if (docRes.ok) {
+        const d = await docRes.json();
+        setDocs(d.docs || []);
+      }
+      if (jobRes.ok) {
+        const j = await jobRes.json();
+        setJobs(j.jobs || []);
+      }
+      if (payRes.ok) {
+        const p = await payRes.json();
+        setPayments(p.payments || []);
       }
       setLoading(false);
     }
 
-    fetchDocs();
+    fetchAdminData();
     return () => {
       cancelled = true;
     };
   }, [refreshKey]);
 
-  async function handleDecision(
+  async function handleDocDecision(
     docId: string,
     status: "APPROVED" | "REJECTED"
   ) {
@@ -76,10 +119,31 @@ export default function AdminPage() {
         adminNote: notes[docId] || "",
       }),
     });
+    if (res.ok) setRefreshKey((k) => k + 1);
+  }
 
-    if (res.ok) {
-      setRefreshKey((k) => k + 1);
-    }
+  async function handleJobDecision(
+    jobId: string,
+    status: "APPROVED" | "REJECTED"
+  ) {
+    const res = await fetch("/api/admin/jobs", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobId, status }),
+    });
+    if (res.ok) setRefreshKey((k) => k + 1);
+  }
+
+  async function handlePaymentDecision(
+    contractId: string,
+    decision: "CONFIRM" | "REJECT"
+  ) {
+    const res = await fetch("/api/admin/payments", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contractId, decision }),
+    });
+    if (res.ok) setRefreshKey((k) => k + 1);
   }
 
   return (
@@ -99,10 +163,10 @@ export default function AdminPage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
-              Admin Verification Panel
+              Admin Verification & Moderation Panel
             </h1>
             <p className="text-sm text-slate-500">
-              Review IDs, business licenses, and guarantors to verify accounts
+              Verify IDs, moderate jobs, and confirm Telebirr / Anbessa payments
             </p>
           </div>
         </div>
@@ -116,110 +180,193 @@ export default function AdminPage() {
               {error}
             </div>
             <p className="mt-2 text-xs text-red-700">
-              Tip: Run <code>npx prisma studio</code> in a new terminal, open the{" "}
-              <strong>User</strong> table, and change your user role to{" "}
-              <strong>ADMIN</strong> to test this panel.
+              Tip: Change your user role to <strong>ADMIN</strong> in Neon /
+              Prisma Studio.
             </p>
           </div>
         )}
 
-        {!loading && !error && docs.length === 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            No verification requests submitted yet.
-          </div>
-        )}
-
-        <div className="space-y-4">
-          {docs.map((doc) => (
-            <div
-              key={doc.id}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-            >
-              <div className="flex flex-wrap justify-between gap-6">
-                <div className="flex flex-wrap gap-5">
-                  <a
-                    href={doc.docImageUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    title="Click to view full image"
-                  >
-                    <img
-                      src={doc.docImageUrl}
-                      alt={doc.docType}
-                      className="h-28 w-40 rounded-xl border object-cover hover:opacity-90"
-                    />
-                  </a>
-
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-bold text-slate-900">
-                        {doc.user.fullName}
-                      </h2>
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                        {doc.user.role}
-                      </span>
-                      {doc.user.isVerified && (
-                        <BadgeCheck className="h-5 w-5 text-emerald-600" />
-                      )}
-                    </div>
-                    <p className="mt-1 text-sm text-slate-600">
-                      Phone: {doc.user.phone}{" "}
-                      {doc.user.city ? `• ${doc.user.city}` : ""}
-                    </p>
-                    <p className="mt-2 text-sm font-medium text-slate-800">
-                      {doc.docType.replace("_", " ")} — Number: {doc.docNumber}
-                    </p>
-                    {doc.guarantorName && (
-                      <p className="text-xs text-slate-600">
-                        Guarantor: {doc.guarantorName} ({doc.guarantorPhone})
-                      </p>
-                    )}
-                    <p className="mt-2 text-xs font-bold">
-                      Status:{" "}
-                      <span
-                        className={
-                          doc.status === "APPROVED"
-                            ? "text-emerald-700"
-                            : doc.status === "REJECTED"
-                            ? "text-red-700"
-                            : "text-amber-700"
-                        }
-                      >
-                        {doc.status}
-                      </span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex w-full flex-col justify-between gap-3 sm:w-64">
-                  <input
-                    type="text"
-                    placeholder="Admin note (optional)..."
-                    value={notes[doc.id] || ""}
-                    onChange={(e) =>
-                      setNotes({ ...notes, [doc.id]: e.target.value })
-                    }
-                    className="rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => handleDecision(doc.id, "APPROVED")}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-                    >
-                      <Check className="h-4 w-4" /> Approve
-                    </button>
-                    <button
-                      onClick={() => handleDecision(doc.id, "REJECTED")}
-                      className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-red-600 py-2 text-xs font-bold text-white hover:bg-red-700"
-                    >
-                      <X className="h-4 w-4" /> Reject
-                    </button>
-                  </div>
-                </div>
+        {!loading && !error && (
+          <>
+            {/* Section 1: Telebirr / Anbessa Manual Payment Confirmations */}
+            <h2 className="mb-3 mt-6 flex items-center gap-2 text-lg font-bold text-slate-900">
+              <Smartphone className="h-5 w-5 text-blue-600" />
+              1. Pending Telebirr / Anbessa Bank Payments ({payments.length})
+            </h2>
+            {payments.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+                No manual payment proofs waiting for confirmation.
               </div>
-            </div>
-          ))}
-        </div>
+            ) : (
+              <div className="space-y-4">
+                {payments.map((p) => (
+                  <div
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-200 bg-white p-5 shadow-sm"
+                  >
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">
+                        Amount: {p.totalEscrowAmount.toLocaleString()} ETB
+                        (Commission: {p.commissionAmount.toLocaleString()} ETB)
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        Employer: {p.employer.fullName} ({p.employer.phone}) →
+                        Worker: {p.worker.fullName}
+                      </p>
+                      <p className="mt-1 text-xs font-bold text-blue-700">
+                        Reference: {p.escrow?.paymentRef}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handlePaymentDecision(p.id, "CONFIRM")}
+                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        Confirm Received (Lock Escrow)
+                      </button>
+                      <button
+                        onClick={() => handlePaymentDecision(p.id, "REJECT")}
+                        className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+                      >
+                        Reject Invalid Ref
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Section 2: ID Verifications */}
+            <h2 className="mb-3 mt-10 text-lg font-bold text-slate-900">
+              2. Identity & Guarantor Verifications ({docs.length})
+            </h2>
+            {docs.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+                No verification requests yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {docs.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
+                  >
+                    <div className="flex flex-wrap justify-between gap-6">
+                      <div className="flex flex-wrap gap-5">
+                        <img
+                          src={doc.docImageUrl}
+                          alt={doc.docType}
+                          className="h-28 w-40 rounded-xl border object-cover"
+                        />
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="text-lg font-bold text-slate-900">
+                              {doc.user.fullName}
+                            </h3>
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                              {doc.user.role}
+                            </span>
+                            {doc.user.isVerified && (
+                              <BadgeCheck className="h-5 w-5 text-emerald-600" />
+                            )}
+                          </div>
+                          <p className="mt-1 text-sm text-slate-600">
+                            Phone: {doc.user.phone}
+                          </p>
+                          <p className="mt-1 text-sm font-medium text-slate-800">
+                            {doc.docType.replace("_", " ")} — {doc.docNumber}
+                          </p>
+                          {doc.guarantorName && (
+                            <p className="text-xs text-slate-600">
+                              Guarantor: {doc.guarantorName} (
+                              {doc.guarantorPhone})
+                            </p>
+                          )}
+                          <p className="mt-1 text-xs font-bold">
+                            Status: {doc.status}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex w-full flex-col justify-between gap-3 sm:w-64">
+                        <input
+                          type="text"
+                          placeholder="Admin note (optional)..."
+                          value={notes[doc.id] || ""}
+                          onChange={(e) =>
+                            setNotes({ ...notes, [doc.id]: e.target.value })
+                          }
+                          className="rounded-xl border border-slate-300 px-3 py-2 text-xs"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => handleDocDecision(doc.id, "APPROVED")}
+                            className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                          >
+                            <Check className="h-4 w-4" /> Approve
+                          </button>
+                          <button
+                            onClick={() => handleDocDecision(doc.id, "REJECTED")}
+                            className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-red-600 py-2 text-xs font-bold text-white hover:bg-red-700"
+                          >
+                            <X className="h-4 w-4" /> Reject
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Section 3: Anti-Fake Job Moderation */}
+            <h2 className="mb-3 mt-10 flex items-center gap-2 text-lg font-bold text-slate-900">
+              <Briefcase className="h-5 w-5 text-emerald-600" />
+              3. Job Listing Moderation — Anti-Fake Control ({jobs.length})
+            </h2>
+            {jobs.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+                No job listings submitted yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {jobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+                  >
+                    <div>
+                      <h3 className="font-bold text-slate-900">{job.title}</h3>
+                      <p className="text-xs text-slate-600">{job.description}</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Employer: {job.employer.fullName} ({job.employer.phone})
+                        • {job.location} • {job.workersNeeded} worker(s) •{" "}
+                        {job.wageAmount.toLocaleString()} ETB / {job.wageUnit}
+                      </p>
+                      <p className="mt-1 text-xs font-bold">
+                        Moderation: {job.moderationStatus}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handleJobDecision(job.id, "APPROVED")}
+                        className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        Approve Job
+                      </button>
+                      <button
+                        onClick={() => handleJobDecision(job.id, "REJECTED")}
+                        className="rounded-xl bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700"
+                      >
+                        Reject Fake
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
