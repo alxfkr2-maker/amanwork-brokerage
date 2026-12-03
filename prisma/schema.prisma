@@ -160,3 +160,14 @@ model Review {
   reviewer User     @relation("GivenReviews", fields: [reviewerId], references: [id])
   reviewee User     @relation("ReceivedReviews", fields: [revieweeId], references: [id])
 }
+
+model OtpCode {
+  id        String   @id @default(cuid())
+  target    String   // Phone number OR Email address
+  channel   String   @default("SMS") // "SMS" or "EMAIL"
+  code      String
+  purpose   String   // "REGISTER" or "RESET_PASSWORD"
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
