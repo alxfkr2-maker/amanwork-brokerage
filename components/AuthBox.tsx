@@ -3,14 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  ShieldCheck,
+  Building2,
   Home,
   Tractor,
   HardHat,
   Briefcase,
-  Building2,
   Loader2,
-  KeyRound,
   Mail,
   Smartphone,
 } from "lucide-react";
@@ -18,7 +16,7 @@ import { useLang } from "@/components/LanguageProvider";
 import { COUNTRIES, COUNTRY_CODES } from "@/lib/phone";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
-type Mode = "login" | "register" | "reset";
+export type AuthMode = "login" | "register" | "reset";
 type OtpChannel = "EMAIL" | "SMS";
 type RoleOption =
   | "HOUSEHOLD"
@@ -28,17 +26,27 @@ type RoleOption =
   | "BROKER";
 
 const roleItems: { key: RoleOption; label: string; icon: typeof Home }[] = [
-  { key: "COMPANY", label: "Company / Enterprise", icon: Building2 },
-  { key: "HOUSEHOLD", label: "Household / Family", icon: Home },
+  { key: "COMPANY", label: "Company / Org", icon: Building2 },
+  { key: "HOUSEHOLD", label: "Household", icon: Home },
   { key: "INVESTOR_FARMER", label: "Farm / Investor", icon: Tractor },
-  { key: "WORKER", label: "Worker / Skilled", icon: HardHat },
-  { key: "BROKER", label: "Licensed Agency", icon: Briefcase },
+  { key: "WORKER", label: "Worker", icon: HardHat },
+  { key: "BROKER", label: "Agency / Broker", icon: Briefcase },
 ];
 
-export default function AuthBox() {
+export default function AuthBox({
+  externalMode,
+  externalRole,
+  onModeChange,
+  onRoleChange,
+}: {
+  externalMode?: AuthMode;
+  externalRole?: RoleOption;
+  onModeChange?: (mode: AuthMode) => void;
+  onRoleChange?: (role: RoleOption) => void;
+}) {
   const { t } = useLang();
 
-  const [mode, setMode] = useState<Mode>("login");
+  const [internalMode, setInternalMode] = useState<AuthMode>("login");
   const [otpChannel, setOtpChannel] = useState<OtpChannel>("EMAIL");
   const [countryCode, setCountryCode] = useState("+251");
   const [customCode, setCustomCode] = useState("+");
@@ -51,15 +59,32 @@ export default function AuthBox() {
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [consentGiven, setConsentGiven] = useState(false);
-  const [role, setRole] = useState<RoleOption>("COMPANY");
+  const [internalRole, setInternalRole] = useState<RoleOption>("COMPANY");
 
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [demoOtp, setDemoOtp] = useState("");
   const [sendingOtp, setSendingOtp] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const mode = externalMode ?? internalMode;
+  const role = externalRole ?? internalRole;
+
+  function setRole(nextRole: RoleOption) {
+    setInternalRole(nextRole);
+    onRoleChange?.(nextRole);
+  }
+
+  function switchMode(next: AuthMode) {
+    setInternalMode(next);
+    setError("");
+    setInfo("");
+    setDemoOtp("");
+    onModeChange?.(next);
+  }
 
   const activeCountryCode =
     countryCode === "OTHER" ? customCode : countryCode;
@@ -153,7 +178,7 @@ export default function AuthBox() {
         setPassword("");
         setOtpCode("");
         setDemoOtp("");
-        setMode("login");
+        switchMode("login");
         setLoading(false);
         return;
       }
@@ -208,89 +233,51 @@ export default function AuthBox() {
   }
 
   return (
-    <div className="rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white">
-          {mode === "reset" ? (
-            <KeyRound className="h-5 w-5" />
-          ) : (
-            <ShieldCheck className="h-5 w-5" />
-          )}
-        </div>
-        <div>
-          <h2 className="text-lg font-bold text-slate-900">
+    <div className="w-full max-w-[420px] text-slate-900">
+      {mode !== "login" && (
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-slate-900">
             {mode === "register"
               ? t.auth.registerTitle
-              : mode === "reset"
-              ? "Reset Password via OTP"
-              : t.auth.loginTitle}
+              : "Reset Password via OTP"}
           </h2>
-          <p className="text-xs text-slate-500">{t.auth.subtitle}</p>
+          <button
+            type="button"
+            onClick={() => switchMode("login")}
+            className="text-xs font-semibold text-emerald-700 hover:underline"
+          >
+            Back to Sign in
+          </button>
         </div>
-      </div>
-
-      <div className="mb-4 grid grid-cols-2 rounded-xl bg-slate-100 p-1 text-xs font-bold">
-        <button
-          type="button"
-          onClick={() => {
-            setMode("login");
-            setError("");
-            setInfo("");
-            setDemoOtp("");
-          }}
-          className={`rounded-lg py-2 transition ${
-            mode === "login" || mode === "reset"
-              ? "bg-white text-emerald-700 shadow-sm"
-              : "text-slate-600"
-          }`}
-        >
-          {t.auth.loginTab}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode("register");
-            setError("");
-            setInfo("");
-            setDemoOtp("");
-          }}
-          className={`rounded-lg py-2 transition ${
-            mode === "register"
-              ? "bg-white text-emerald-700 shadow-sm"
-              : "text-slate-600"
-          }`}
-        >
-          {t.auth.registerTab}
-        </button>
-      </div>
+      )}
 
       {error && (
-        <div className="mb-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+        <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
           {error}
         </div>
       )}
 
       {info && (
-        <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">
+        <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-800">
           {info}
         </div>
       )}
 
       {demoOtp && (
-        <div className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-center text-xs text-blue-900">
+        <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-center text-xs text-blue-900">
           Dev OTP:{" "}
           <strong className="text-base tracking-widest">{demoOtp}</strong>
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-3.5">
         {mode === "register" && (
           <>
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
                 {t.auth.accountType}
               </label>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-1.5">
                 {roleItems.map((item) => {
                   const Icon = item.icon;
                   const active = role === item.key;
@@ -299,10 +286,10 @@ export default function AuthBox() {
                       key={item.key}
                       type="button"
                       onClick={() => setRole(item.key)}
-                      className={`rounded-xl border p-2 text-left transition ${
+                      className={`rounded-lg border p-2 text-left transition ${
                         active
                           ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600"
-                          : "border-slate-200 hover:border-slate-300"
+                          : "border-slate-300 bg-white hover:border-slate-500"
                       }`}
                     >
                       <Icon
@@ -310,7 +297,7 @@ export default function AuthBox() {
                           active ? "text-emerald-700" : "text-slate-500"
                         }`}
                       />
-                      <div className="text-[11px] font-bold leading-tight text-slate-900">
+                      <div className="text-[11px] font-semibold leading-tight text-slate-900">
                         {item.label}
                       </div>
                     </button>
@@ -327,14 +314,14 @@ export default function AuthBox() {
                   placeholder="Company / Agency Legal Name"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded border border-slate-500 bg-white px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
                 />
                 <input
                   type="text"
-                  placeholder="Business Reg / License No. (Optional)"
+                  placeholder="Business Reg / License No."
                   value={registrationNumber}
                   onChange={(e) => setRegistrationNumber(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded border border-slate-500 bg-white px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
                 />
               </div>
             )}
@@ -346,14 +333,14 @@ export default function AuthBox() {
                 placeholder={t.auth.fullName}
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded border border-slate-500 bg-white px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
               />
               <input
                 type="text"
                 placeholder={t.auth.city}
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded border border-slate-500 bg-white px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
               />
             </div>
 
@@ -361,7 +348,7 @@ export default function AuthBox() {
               <select
                 value={country}
                 onChange={(e) => setCountry(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="w-full rounded border border-slate-500 bg-white px-3 py-2.5 text-xs"
               >
                 {COUNTRIES.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -372,7 +359,7 @@ export default function AuthBox() {
               <select
                 value={preferredCurrency}
                 onChange={(e) => setPreferredCurrency(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                className="w-full rounded border border-slate-500 bg-white px-3 py-2.5 text-xs"
               >
                 {SUPPORTED_CURRENCIES.map((cur) => (
                   <option key={cur.code} value={cur.code}>
@@ -385,17 +372,17 @@ export default function AuthBox() {
         )}
 
         {(mode === "register" || mode === "reset") && (
-          <div className="grid grid-cols-2 gap-2 text-[11px] font-bold">
+          <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
             <button
               type="button"
               onClick={() => {
                 setOtpChannel("EMAIL");
                 setDemoOtp("");
               }}
-              className={`flex items-center justify-center gap-1 rounded-xl border py-2 ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 ${
                 otpChannel === "EMAIL"
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                  : "border-slate-200 text-slate-600"
+                  ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                  : "border-slate-300 text-slate-600"
               }`}
             >
               <Mail className="h-3.5 w-3.5" />
@@ -407,46 +394,46 @@ export default function AuthBox() {
                 setOtpChannel("SMS");
                 setDemoOtp("");
               }}
-              className={`flex items-center justify-center gap-1 rounded-xl border py-2 ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg border py-2 ${
                 otpChannel === "SMS"
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800"
-                  : "border-slate-200 text-slate-600"
+                  ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                  : "border-slate-300 text-slate-600"
               }`}
             >
               <Smartphone className="h-3.5 w-3.5" />
-              Global SMS OTP
+              SMS OTP
             </button>
           </div>
         )}
 
         {(mode !== "reset" || otpChannel === "SMS") && (
           <div>
-            <label className="mb-1 block text-xs font-bold text-slate-700">
-              {mode === "login"
-                ? "Phone Number or Email"
-                : `${t.auth.phone} (Any Country)`}
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              {mode === "login" ? "Email or phone" : `${t.auth.phone} (Global)`}
             </label>
             <div className="flex gap-1.5">
-              <select
-                value={countryCode}
-                onChange={(e) => handleCountryCodeChange(e.target.value)}
-                className="w-36 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
-              >
-                {COUNTRY_CODES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.name}
-                  </option>
-                ))}
-                <option value="OTHER">Other (+...)</option>
-              </select>
+              {mode !== "login" && (
+                <select
+                  value={countryCode}
+                  onChange={(e) => handleCountryCodeChange(e.target.value)}
+                  className="w-32 rounded border border-slate-500 bg-white px-2 py-2.5 text-xs"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="OTHER">Other (+...)</option>
+                </select>
+              )}
 
-              {countryCode === "OTHER" && (
+              {mode !== "login" && countryCode === "OTHER" && (
                 <input
                   type="text"
                   placeholder="+86"
                   value={customCode}
                   onChange={(e) => setCustomCode(e.target.value)}
-                  className="w-16 rounded-xl border border-slate-300 px-2 py-2 text-xs"
+                  className="w-16 rounded border border-slate-500 px-2 py-2.5 text-xs"
                 />
               )}
 
@@ -454,11 +441,13 @@ export default function AuthBox() {
                 type={mode === "login" ? "text" : "tel"}
                 required
                 placeholder={
-                  mode === "login" ? "911223344 or email@co.com" : "911223344"
+                  mode === "login"
+                    ? "Email or phone (+251...)"
+                    : "911223344"
                 }
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                className="min-w-0 flex-1 rounded border border-slate-500 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
               />
 
               {(mode === "register" || mode === "reset") &&
@@ -467,7 +456,7 @@ export default function AuthBox() {
                     type="button"
                     onClick={handleSendOtp}
                     disabled={sendingOtp}
-                    className="rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                    className="rounded border border-slate-900 bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                   >
                     {sendingOtp ? "..." : "Send OTP"}
                   </button>
@@ -489,14 +478,14 @@ export default function AuthBox() {
               }
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+              className="min-w-0 flex-1 rounded border border-slate-500 bg-white px-3.5 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
             />
             {otpChannel === "EMAIL" && (
               <button
                 type="button"
                 onClick={handleSendOtp}
                 disabled={sendingOtp}
-                className="rounded-xl bg-slate-900 px-3 py-2 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                className="rounded border border-slate-900 bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
               >
                 {sendingOtp ? "..." : "Send OTP"}
               </button>
@@ -512,34 +501,57 @@ export default function AuthBox() {
             placeholder="Enter 6-Digit OTP Code"
             value={otpCode}
             onChange={(e) => setOtpCode(e.target.value)}
-            className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs tracking-widest focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded border border-slate-500 bg-white px-3.5 py-2.5 text-sm tracking-widest focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
           />
         )}
 
-        <input
-          type="password"
-          required
-          minLength={mode === "login" ? 1 : 8}
-          placeholder={
-            mode === "reset"
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-700">
+            {mode === "reset"
               ? "New Password (min 8 chars)"
               : mode === "register"
-              ? "Password (min 8 characters)"
-              : t.auth.password
-          }
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
-        />
+              ? "Password (8+ characters)"
+              : t.auth.password}
+          </label>
+          <div className="relative flex items-center">
+            <input
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={mode === "login" ? 1 : 8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full rounded border border-slate-500 bg-white py-2.5 pl-3.5 pr-16 text-sm focus:border-emerald-700 focus:outline-none focus:ring-1 focus:ring-emerald-700"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((s) => !s)}
+              className="absolute right-3 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+            >
+              {showPassword ? "Hide" : "Show"}
+            </button>
+          </div>
+        </div>
+
+        {mode === "login" && (
+          <div>
+            <button
+              type="button"
+              onClick={() => switchMode("reset")}
+              className="text-sm font-semibold text-emerald-700 hover:underline"
+            >
+              Forgot password?
+            </button>
+          </div>
+        )}
 
         {mode === "register" && (
-          <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
             <input
               type="checkbox"
               required
               checked={consentGiven}
               onChange={(e) => setConsentGiven(e.target.checked)}
-              className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+              className="mt-0.5 h-3.5 w-3.5 accent-emerald-700"
             />
             <span>
               I agree to the{" "}
@@ -561,35 +573,48 @@ export default function AuthBox() {
           </label>
         )}
 
-        {mode === "login" && (
-          <div className="text-right">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("reset");
-                setError("");
-                setInfo("");
-                setDemoOtp("");
-              }}
-              className="text-[11px] font-semibold text-emerald-700 hover:underline"
-            >
-              Forgot Password?
-            </button>
-          </div>
-        )}
-
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-emerald-700 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:opacity-60"
         >
           {loading && <Loader2 className="h-4 w-4 animate-spin" />}
           {mode === "register"
-            ? t.auth.createBtn
+            ? "Agree & Join"
             : mode === "reset"
             ? "Update Password"
             : t.auth.signInBtn}
         </button>
+
+        {mode === "login" && (
+          <>
+            <p className="text-center text-[11px] leading-relaxed text-slate-500">
+              By clicking Sign in, you agree to AmanWork&apos;s{" "}
+              <Link href="/terms" className="font-medium text-emerald-700 hover:underline">
+                User Agreement
+              </Link>{" "}
+              and{" "}
+              <Link href="/privacy" className="font-medium text-emerald-700 hover:underline">
+                Privacy Policy
+              </Link>
+              .
+            </p>
+
+            <div className="relative flex items-center py-1">
+              <div className="flex-grow border-t border-slate-300" />
+              <span className="mx-3 shrink text-xs text-slate-500">or</span>
+              <div className="flex-grow border-t border-slate-300" />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => switchMode("register")}
+              className="w-full rounded-full border border-slate-700 bg-white py-2.5 text-sm font-semibold text-slate-800 transition hover:bg-slate-100"
+            >
+              New to AmanWork? Join now
+            </button>
+          </>
+        )}
       </form>
     </div>
   );

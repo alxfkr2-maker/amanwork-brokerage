@@ -122,10 +122,8 @@ interface ContractItem {
   reviews: { reviewerId: string; rating: number; comment: string | null }[];
 }
 
-const TELEBIRR_NUMBER =
-  process.env.NEXT_PUBLIC_TELEBIRR_NUMBER || "0911-00-00-00";
-const ANBESSA_ACCOUNT =
-  process.env.NEXT_PUBLIC_ANBESSA_ACCOUNT || "1000-xxxx-xxxx (Lion Bank)";
+const TELEBIRR_NUMBER = process.env.NEXT_PUBLIC_TELEBIRR_NUMBER || "";
+const ANBESSA_ACCOUNT = process.env.NEXT_PUBLIC_ANBESSA_ACCOUNT || "";
 const ACCOUNT_NAME =
   process.env.NEXT_PUBLIC_ACCOUNT_NAME || "AmanWork Brokerage";
 
@@ -1173,14 +1171,23 @@ function JobsWorkspace() {
                           </div>
 
                           <div className="mt-2 space-y-1 text-blue-900">
-                            <p>
-                              • <strong>Telebirr:</strong> {TELEBIRR_NUMBER} (
-                              {ACCOUNT_NAME})
-                            </p>
-                            <p>
-                              • <strong>Anbessa / Lion Bank:</strong>{" "}
-                              {ANBESSA_ACCOUNT} ({ACCOUNT_NAME})
-                            </p>
+                            {TELEBIRR_NUMBER ? (
+                              <p>
+                                • <strong>Telebirr:</strong> {TELEBIRR_NUMBER} (
+                                {ACCOUNT_NAME})
+                              </p>
+                            ) : null}
+                            {ANBESSA_ACCOUNT ? (
+                              <p>
+                                • <strong>Anbessa / Lion Bank:</strong>{" "}
+                                {ANBESSA_ACCOUNT} ({ACCOUNT_NAME})
+                              </p>
+                            ) : null}
+                            {!TELEBIRR_NUMBER && !ANBESSA_ACCOUNT && (
+                              <p>
+                                • Contact your AmanWork administrator or use Chapa Checkout for active merchant settlement details ({ACCOUNT_NAME}).
+                              </p>
+                            )}
                           </div>
 
                           <div className="mt-3 flex flex-wrap gap-2">
