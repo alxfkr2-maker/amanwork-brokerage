@@ -1,25 +1,31 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
 
 export async function GET() {
-  const session = await getCurrentUser();
-  if (!session) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-  const user = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: { role: true },
-  });
-  if (!user || user.role !== "ADMIN") {
+  const admin = await requireAdmin();
+  if (!admin) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const [totalUsers, verifiedUsers, heldAgg, completedAgg] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { isVerified: true } }),
+  const [
+    totalUsers,
+    verifiedUsers,
+    totalOrganizations,
+    openDisputes,
+    pendingVerifications,
+    pendingJobs,
+    heldAgg,
+    completedAgg,
+  ] = await Promise.all([
+    prisma.user.count({ where: { deletedAt: null } }),
+    prisma.user.count({ where: { isVerified: true, deletedAt: null } }),
+    prisma.organization.count(),
+    prisma.dispute.count({ where: { status: { in: ["OPEN", "UNDER_REVIEW"] } } }),
+    prisma.verificationDoc.count({ where: { status: "PENDING" } }),
+    prisma.jobListing.count({ where: { moderationStatus: "PENDING" } }),
     prisma.contract.aggregate({
-      where: { status: "ESCROW_HELD" },
+      where: { status: { in: ["ESCROW_HELD", "ACTIVE", "DISPUTED"] } },
       _sum: { totalEscrowAmount: true },
     }),
     prisma.contract.aggregate({
@@ -31,6 +37,10 @@ export async function GET() {
   return NextResponse.json({
     totalUsers,
     verifiedUsers,
+    totalOrganizations,
+    openDisputes,
+    pendingVerifications,
+    pendingJobs,
     activeEscrowTotal: heldAgg._sum.totalEscrowAmount || 0,
     totalRevenueEarned: completedAgg._sum.commissionAmount || 0,
   });

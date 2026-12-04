@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   Briefcase,
+  Globe2,
   Loader2,
   MapPin,
   PlusCircle,
@@ -14,6 +15,8 @@ import {
   Users,
 } from "lucide-react";
 import { useLang, LanguageSwitcher } from "@/components/LanguageProvider";
+import { COUNTRIES } from "@/lib/phone";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
 interface WorkerCard {
   id: string;
@@ -26,6 +29,8 @@ interface WorkerCard {
   experienceYears: number;
   expectedWage: number;
   wageUnit: string;
+  currency: string;
+  country: string;
   location: string;
   bio: string | null;
   avgRating: number | null;
@@ -45,6 +50,7 @@ export default function WorkersPage() {
   const [workers, setWorkers] = useState<WorkerCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [countryFilter, setCountryFilter] = useState("");
   const [search, setSearch] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -55,6 +61,8 @@ export default function WorkersPage() {
   const [experienceYears, setExperienceYears] = useState("1");
   const [expectedWage, setExpectedWage] = useState("3500");
   const [wageUnit, setWageUnit] = useState("MONTHLY");
+  const [currency, setCurrency] = useState("ETB");
+  const [country, setCountry] = useState("ET");
   const [location, setLocation] = useState("");
   const [bio, setBio] = useState("");
   const [saving, setSaving] = useState(false);
@@ -67,6 +75,7 @@ export default function WorkersPage() {
     async function loadWorkers() {
       const params = new URLSearchParams();
       if (categoryFilter) params.set("category", categoryFilter);
+      if (countryFilter) params.set("country", countryFilter);
       if (search.trim()) params.set("search", search.trim());
       if (verifiedOnly) params.set("verifiedOnly", "true");
 
@@ -82,7 +91,7 @@ export default function WorkersPage() {
     return () => {
       cancelled = true;
     };
-  }, [categoryFilter, verifiedOnly, refreshKey, search]);
+  }, [categoryFilter, countryFilter, verifiedOnly, refreshKey, search]);
 
   async function handleSaveProfile(e: React.FormEvent) {
     e.preventDefault();
@@ -100,6 +109,8 @@ export default function WorkersPage() {
           experienceYears: Number(experienceYears),
           expectedWage: Number(expectedWage),
           wageUnit,
+          currency,
+          country,
           location,
           bio,
         }),
@@ -161,7 +172,7 @@ export default function WorkersPage() {
               </div>
             )}
             <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-4">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
                     {t.jobs.categoryLabel}
@@ -186,12 +197,29 @@ export default function WorkersPage() {
 
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
-                    {t.workers.expectedWage} ({t.common.etb})
+                    Currency
+                  </label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    {SUPPORTED_CURRENCIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    {t.workers.expectedWage} ({currency})
                   </label>
                   <input
                     type="number"
                     required
-                    min={50}
+                    min={1}
                     value={expectedWage}
                     onChange={(e) => setExpectedWage(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
@@ -241,7 +269,23 @@ export default function WorkersPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Country
+                  </label>
+                  <select
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"
+                  >
+                    {COUNTRIES.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700">
                     {t.jobs.locationLabel}
@@ -249,7 +293,7 @@ export default function WorkersPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g., Bole, Addis Ababa"
+                    placeholder="e.g., Bole, Addis Ababa / Dubai"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
@@ -311,6 +355,19 @@ export default function WorkersPage() {
             <option value="SKILLED">Skilled / Drivers</option>
           </select>
 
+          <select
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">All Countries</option>
+            {COUNTRIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+
           <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700">
             <input
               type="checkbox"
@@ -367,12 +424,17 @@ export default function WorkersPage() {
 
                   <div className="mt-4 space-y-1.5 text-xs text-slate-600">
                     <p className="flex items-center gap-1.5">
+                      <Globe2 className="h-3.5 w-3.5 text-slate-400" />
+                      {w.country} •{" "}
                       <MapPin className="h-3.5 w-3.5 text-slate-400" />
                       {w.location}
                     </p>
                     <p className="flex items-center gap-1.5">
                       <Briefcase className="h-3.5 w-3.5 text-slate-400" />
                       {w.experienceYears} {t.workers.experience}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      Contact: {w.phone} (full phone shared after Escrow)
                     </p>
                   </div>
                 </div>
@@ -383,7 +445,7 @@ export default function WorkersPage() {
                       {t.workers.expectedWage}
                     </span>
                     <span className="text-base font-extrabold text-slate-900">
-                      {w.expectedWage.toLocaleString()} {t.common.etb}{" "}
+                      {w.expectedWage.toLocaleString()} {w.currency || "ETB"}{" "}
                       <span className="text-xs font-normal text-slate-500">
                         /{" "}
                         {w.wageUnit === "DAILY"
@@ -394,10 +456,10 @@ export default function WorkersPage() {
                   </div>
 
                   <Link
-                    href={`/jobs?hireWorkerId=${w.userId}&wage=${w.expectedWage}`}
+                    href={`/jobs?hireWorkerId=${w.userId}&wage=${w.expectedWage}&currency=${w.currency || "ETB"}`}
                     className="block w-full rounded-xl bg-slate-900 py-2.5 text-center text-xs font-bold text-white transition hover:bg-emerald-700"
                   >
-                    {t.workers.hireBtn}
+                    Send Contract Offer (10% Employer Fee)
                   </Link>
                 </div>
               </div>

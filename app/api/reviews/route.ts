@@ -1,26 +1,32 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getAuthenticatedUser, getClientIp } from "@/lib/auth";
+import { createNotification, recordAuditLog } from "@/lib/audit";
 
 export async function POST(req: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session) {
+    const user = await getAuthenticatedUser();
+    if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { contractId, rating, comment } = await req.json();
     const numericRating = Number(rating);
 
-    if (!contractId || numericRating < 1 || numericRating > 5) {
+    if (
+      !contractId ||
+      !Number.isInteger(numericRating) ||
+      numericRating < 1 ||
+      numericRating > 5
+    ) {
       return NextResponse.json(
-        { error: "Rating between 1 and 5 is required." },
+        { error: "Integer rating between 1 and 5 is required." },
         { status: 400 }
       );
     }
 
     const contract = await prisma.contract.findUnique({
-      where: { id: contractId },
+      where: { id: String(contractId) },
     });
 
     if (!contract || contract.status !== "COMPLETED") {
@@ -31,16 +37,16 @@ export async function POST(req: Request) {
     }
 
     let revieweeId = "";
-    if (session.userId === contract.employerId) {
+    if (user.id === contract.employerId) {
       revieweeId = contract.workerId;
-    } else if (session.userId === contract.workerId) {
+    } else if (user.id === contract.workerId) {
       revieweeId = contract.employerId;
     } else {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const existing = await prisma.review.findFirst({
-      where: { contractId, reviewerId: session.userId },
+      where: { contractId: contract.id, reviewerId: user.id },
     });
 
     if (existing) {
@@ -52,13 +58,31 @@ export async function POST(req: Request) {
 
     const review = await prisma.review.create({
       data: {
-        contractId,
-        reviewerId: session.userId,
+        contractId: contract.id,
+        reviewerId: user.id,
         revieweeId,
         rating: numericRating,
         comment: comment ? String(comment).trim() : null,
       },
     });
+
+    await Promise.all([
+      createNotification({
+        userId: revieweeId,
+        title: `New ${numericRating}-Star Verified Review`,
+        message: `${user.fullName} left a verified contract rating on AmanWork.`,
+        type: "INFO",
+        link: "/jobs?tab=contracts",
+      }),
+      recordAuditLog({
+        actorId: user.id,
+        action: "REVIEW_SUBMITTED",
+        targetType: "Review",
+        targetId: review.id,
+        metadata: { contractId: contract.id, rating: numericRating },
+        ipAddress: getClientIp(req),
+      }),
+    ]);
 
     return NextResponse.json({ review }, { status: 201 });
   } catch (error) {

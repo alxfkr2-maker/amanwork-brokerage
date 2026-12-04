@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { sendOtpMessage } from "@/lib/otp";
+import { generateOtpCode, hashOtpCode, sendOtpMessage } from "@/lib/otp";
 import { isValidInternationalPhone, normalizePhone } from "@/lib/phone";
 import { checkRateLimit } from "@/lib/rateLimit";
+import { getClientIp } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
-    const ip = req.headers.get("x-forwarded-for") || "local";
+    const ip = getClientIp(req);
     if (!checkRateLimit(`otp:${ip}`, 15, 15 * 60 * 1000)) {
       return NextResponse.json(
         { error: "Too many OTP requests. Please try again later." },
@@ -22,7 +23,10 @@ export async function POST(req: Request) {
         ? String(target || "").trim().toLowerCase()
         : normalizePhone(countryCode || "+251", String(target || ""));
 
-    if (cleanChannel === "EMAIL" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTarget)) {
+    if (
+      cleanChannel === "EMAIL" &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanTarget)
+    ) {
       return NextResponse.json(
         { error: "Please enter a valid email address." },
         { status: 400 }
@@ -46,6 +50,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (!checkRateLimit(`otp-target:${cleanTarget}`, 5, 15 * 60 * 1000)) {
+      return NextResponse.json(
+        { error: "Too many codes requested for this contact. Try again later." },
+        { status: 429 }
+      );
+    }
+
     const legacyLocal =
       cleanChannel === "SMS" && cleanTarget.startsWith("+251")
         ? `0${cleanTarget.slice(4)}`
@@ -55,7 +66,7 @@ export async function POST(req: Request) {
       cleanChannel === "EMAIL"
         ? await prisma.user.findUnique({
             where: { email: cleanTarget },
-            select: { id: true },
+            select: { id: true, deletedAt: true },
           })
         : await prisma.user.findFirst({
             where: {
@@ -64,21 +75,23 @@ export async function POST(req: Request) {
                 ...(legacyLocal ? [{ phone: legacyLocal }] : []),
               ],
             },
-            select: { id: true },
+            select: { id: true, deletedAt: true },
           });
 
-    if (purpose === "REGISTER" && existingUser) {
+    if (purpose === "REGISTER" && existingUser && !existingUser.deletedAt) {
       return NextResponse.json(
         { error: `This ${cleanChannel.toLowerCase()} is already registered.` },
         { status: 409 }
       );
     }
 
-    if (purpose === "RESET_PASSWORD" && !existingUser) {
-      return NextResponse.json(
-        { error: `No account found with this ${cleanChannel.toLowerCase()}.` },
-        { status: 404 }
-      );
+    if (purpose === "RESET_PASSWORD" && (!existingUser || existingUser.deletedAt)) {
+      // Return generic success to prevent account enumeration
+      return NextResponse.json({
+        ok: true,
+        mode: "live",
+        channel: cleanChannel,
+      });
     }
 
     const recent = await prisma.otpCode.findFirst({
@@ -98,18 +111,26 @@ export async function POST(req: Request) {
       );
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = generateOtpCode();
+    const hashedCode = hashOtpCode(cleanTarget, purpose, code);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
-    await prisma.otpCode.create({
-      data: {
-        target: cleanTarget,
-        channel: cleanChannel,
-        code,
-        purpose,
-        expiresAt,
-      },
-    });
+    // Invalidate prior unused OTPs for this target & purpose
+    await prisma.$transaction([
+      prisma.otpCode.updateMany({
+        where: { target: cleanTarget, purpose, used: false },
+        data: { used: true },
+      }),
+      prisma.otpCode.create({
+        data: {
+          target: cleanTarget,
+          channel: cleanChannel,
+          code: hashedCode,
+          purpose,
+          expiresAt,
+        },
+      }),
+    ]);
 
     const result = await sendOtpMessage({
       target: cleanTarget,
@@ -127,7 +148,12 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error("Send OTP error:", error);
     return NextResponse.json(
-      { error: "Failed to send verification code." },
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Failed to send verification code.",
+      },
       { status: 500 }
     );
   }

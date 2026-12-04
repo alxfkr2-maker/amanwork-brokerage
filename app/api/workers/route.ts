@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { WorkerCategory } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getAuthenticatedUser, getClientIp } from "@/lib/auth";
+import { normalizeCurrency } from "@/lib/currency";
+import { maskPhone } from "@/lib/phone";
+import { recordAuditLog } from "@/lib/audit";
 
 const VALID_CATEGORIES: WorkerCategory[] = [
   "DOMESTIC",
@@ -12,18 +15,28 @@ const VALID_CATEGORIES: WorkerCategory[] = [
 
 export async function GET(req: Request) {
   try {
+    const user = await getAuthenticatedUser();
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const category = searchParams.get("category");
     const search = searchParams.get("search")?.trim();
+    const country = searchParams.get("country")?.trim().toUpperCase();
     const verifiedOnly = searchParams.get("verifiedOnly") === "true";
 
     const workers = await prisma.workerProfile.findMany({
       where: {
         isAvailable: true,
+        user: {
+          deletedAt: null,
+          ...(verifiedOnly ? { isVerified: true } : {}),
+        },
         ...(category && VALID_CATEGORIES.includes(category as WorkerCategory)
           ? { category: category as WorkerCategory }
           : {}),
-        ...(verifiedOnly ? { user: { isVerified: true } } : {}),
+        ...(country ? { country } : {}),
         ...(search
           ? {
               OR: [
@@ -45,6 +58,7 @@ export async function GET(req: Request) {
             fullName: true,
             phone: true,
             city: true,
+            country: true,
             isVerified: true,
             receivedReviews: {
               select: { rating: true },
@@ -70,13 +84,19 @@ export async function GET(req: Request) {
         id: w.id,
         userId: w.user.id,
         fullName: w.user.fullName,
-        phone: w.user.phone,
+        // Mask phone in directory; full phone is shared only after funded contract
+        phone:
+          w.user.id === user.id || user.role === "ADMIN"
+            ? w.user.phone
+            : maskPhone(w.user.phone),
         isVerified: w.user.isVerified,
         category: w.category,
         skills: w.skills,
         experienceYears: w.experienceYears,
         expectedWage: w.expectedWage,
         wageUnit: w.wageUnit,
+        currency: w.currency,
+        country: w.country || w.user.country,
         location: w.location,
         bio: w.bio,
         avgRating,
@@ -96,9 +116,16 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const session = await getCurrentUser();
-    if (!session) {
+    const user = await getAuthenticatedUser();
+    if (!user) {
       return NextResponse.json({ error: "Please login first." }, { status: 401 });
+    }
+
+    if (!["WORKER", "BROKER", "ADMIN"].includes(user.role)) {
+      return NextResponse.json(
+        { error: "Only Worker or Broker accounts can publish worker profiles." },
+        { status: 403 }
+      );
     }
 
     const body = await req.json();
@@ -108,6 +135,8 @@ export async function POST(req: Request) {
       experienceYears,
       expectedWage,
       wageUnit,
+      currency,
+      country,
       location,
       bio,
     } = body;
@@ -116,36 +145,58 @@ export async function POST(req: Request) {
       !VALID_CATEGORIES.includes(category) ||
       !skills ||
       !expectedWage ||
+      Number(expectedWage) <= 0 ||
       !location
     ) {
       return NextResponse.json(
-        { error: "Category, skills, expected wage, and location are required." },
+        {
+          error:
+            "Category, skills, positive expected wage, and location are required.",
+        },
         { status: 400 }
       );
     }
 
+    const cleanCurrency = normalizeCurrency(currency || user.preferredCurrency);
+    const cleanCountry = String(country || user.country || "ET")
+      .trim()
+      .toUpperCase()
+      .slice(0, 10);
+
     const profile = await prisma.workerProfile.upsert({
-      where: { userId: session.userId },
+      where: { userId: user.id },
       update: {
         category,
         skills: String(skills).trim(),
-        experienceYears: Number(experienceYears) || 0,
+        experienceYears: Math.max(0, Number(experienceYears) || 0),
         expectedWage: Number(expectedWage),
         wageUnit: wageUnit === "DAILY" ? "DAILY" : "MONTHLY",
+        currency: cleanCurrency,
+        country: cleanCountry,
         location: String(location).trim(),
         bio: bio ? String(bio).trim() : null,
         isAvailable: true,
       },
       create: {
-        userId: session.userId,
+        userId: user.id,
         category,
         skills: String(skills).trim(),
-        experienceYears: Number(experienceYears) || 0,
+        experienceYears: Math.max(0, Number(experienceYears) || 0),
         expectedWage: Number(expectedWage),
         wageUnit: wageUnit === "DAILY" ? "DAILY" : "MONTHLY",
+        currency: cleanCurrency,
+        country: cleanCountry,
         location: String(location).trim(),
         bio: bio ? String(bio).trim() : null,
       },
+    });
+
+    await recordAuditLog({
+      actorId: user.id,
+      action: "WORKER_PROFILE_SAVED",
+      targetType: "WorkerProfile",
+      targetId: profile.id,
+      ipAddress: getClientIp(req),
     });
 
     return NextResponse.json({ profile }, { status: 201 });

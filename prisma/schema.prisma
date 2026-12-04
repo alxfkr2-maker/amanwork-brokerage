@@ -9,10 +9,11 @@ datasource db {
 
 enum Role {
   ADMIN
-  HOUSEHOLD        // የቤት ሰራተኛ የሚፈልጉ ባለትዳሮች/ቤተሰቦች
-  INVESTOR_FARMER  // የቀን ሰራተኛ የሚፈልጉ አርሶ አደሮች እና ባለሃብቶች
-  WORKER           // የቤት ሰራተኞች እና የቀን ሰራተኞች
-  BROKER           // ህጋዊ ፈቃድ ያላቸው ደላሎች
+  HOUSEHOLD       // Households / families hiring domestic workers
+  INVESTOR_FARMER // Farmers & investors hiring daily/farm workers
+  COMPANY         // Corporate / enterprise employers & licensed agencies
+  WORKER          // Domestic, daily, farm & skilled workers
+  BROKER          // Licensed employment brokers
 }
 
 enum VerificationStatus {
@@ -22,20 +23,21 @@ enum VerificationStatus {
 }
 
 enum WorkerCategory {
-  DOMESTIC         // የቤት ሰራተኛ (ምግብ አብሳይ፣ ሞግዚት፣ ጽዳት)
-  DAILY_LABOR      // የቀን ሰራተኛ (ግንባታ፣ ጭነት)
-  FARM_LABOR       // የእርሻ ሰራተኛ
-  SKILLED          // የእጅ ባለሙያ / ሹፌር
+  DOMESTIC
+  DAILY_LABOR
+  FARM_LABOR
+  SKILLED
 }
 
 enum ContractStatus {
-  PENDING_PAYMENT
-  PAYMENT_REVIEW   // Telebirr/Anbessa Ref ተላኢኹ Admin የረጋግጽ ኣሎ
-  ESCROW_HELD      // ገንዘቡ በሲስተሙ (Escrow) ተይዟል
-  ACTIVE
-  COMPLETED
-  DISPUTED
-  CANCELLED
+  PENDING_ACCEPTANCE // Offered by employer/company, awaiting worker digital acceptance
+  PENDING_PAYMENT    // Accepted by both parties, awaiting Escrow funding
+  PAYMENT_REVIEW     // Manual Telebirr/Bank proof submitted for admin verification
+  ESCROW_HELD        // Payment verified & held before service confirmation
+  ACTIVE             // Work in progress
+  COMPLETED          // Service confirmed, funds released
+  DISPUTED           // Dispute opened, funds frozen pending resolution
+  CANCELLED          // Cancelled / refunded
 }
 
 enum EscrowStatus {
@@ -45,38 +47,103 @@ enum EscrowStatus {
   REFUNDED
 }
 
-model User {
-  id           String   @id @default(cuid())
-  fullName     String
-  phone        String   @unique
-  email        String?  @unique
-  passwordHash String
-  role         Role     @default(WORKER)
-  city         String?
-  isVerified   Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+enum ApplicationStatus {
+  APPLIED
+  SHORTLISTED
+  INTERVIEWING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
 
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED_RELEASE
+  RESOLVED_REFUND
+  RESOLVED_SPLIT
+}
+
+enum SubscriptionPlan {
+  FREE
+  STARTER
+  ENTERPRISE
+}
+
+model Organization {
+  id                 String             @id @default(cuid())
+  name               String
+  country            String             @default("ET")
+  city               String?
+  industry           String?
+  registrationNumber String?
+  taxId              String?
+  agencyLicenseNo    String?
+  preferredCurrency  String             @default("ETB")
+  subscriptionPlan   SubscriptionPlan   @default(FREE)
+  verificationStatus VerificationStatus @default(PENDING)
+  adminNote          String?
+  ownerId            String             @unique
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  owner     User         @relation("OrgOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   User[]       @relation("OrgMembers")
+  jobs      JobListing[]
+  contracts Contract[]
+}
+
+model User {
+  id                String    @id @default(cuid())
+  fullName          String
+  phone             String    @unique
+  email             String?   @unique
+  passwordHash      String
+  role              Role      @default(WORKER)
+  city              String?
+  country           String    @default("ET")
+  preferredCurrency String    @default("ETB")
+  isVerified        Boolean   @default(false)
+  sessionVersion    Int       @default(1)
+  consentGiven      Boolean   @default(false)
+  consentAt         DateTime?
+  deletedAt         DateTime?
+  anonymizedAt      DateTime?
+  organizationId    String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  organization      Organization?     @relation("OrgMembers", fields: [organizationId], references: [id])
+  ownedOrganization Organization?     @relation("OrgOwner")
   verificationDocs  VerificationDoc[]
   workerProfile     WorkerProfile?
   jobListings       JobListing[]
+  jobApplications   JobApplication[]
   employerContracts Contract[]        @relation("EmployerContracts")
   workerContracts   Contract[]        @relation("WorkerContracts")
   givenReviews      Review[]          @relation("GivenReviews")
   receivedReviews   Review[]          @relation("ReceivedReviews")
+  openedDisputes    Dispute[]         @relation("OpenedDisputes")
+  resolvedDisputes  Dispute[]         @relation("ResolvedDisputes")
+  notifications     Notification[]
+  auditLogs         AuditLog[]
 }
 
 model VerificationDoc {
-  id             String             @id @default(cuid())
-  userId         String
-  docType        String             // NATIONAL_ID, KEBELE_ID, BUSINESS_LICENSE
-  docNumber      String
-  docImageUrl    String
-  guarantorName  String?            // የዋስ ስም
-  guarantorPhone String?            // የዋስ ስልክ
-  status         VerificationStatus @default(PENDING)
-  adminNote      String?
-  createdAt      DateTime           @default(now())
+  id                String             @id @default(cuid())
+  userId            String
+  docType           String             // NATIONAL_ID, KEBELE_ID, PASSPORT, BUSINESS_LICENSE
+  docNumber         String
+  docImageUrl       String
+  mimeType          String             @default("image/jpeg")
+  fileSize          Int                @default(0)
+  guarantorName     String?
+  guarantorPhone    String?
+  guarantorVerified Boolean            @default(false)
+  consentGiven      Boolean            @default(true)
+  status            VerificationStatus @default(PENDING)
+  adminNote         String?
+  createdAt         DateTime           @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
@@ -89,6 +156,8 @@ model WorkerProfile {
   experienceYears Int            @default(0)
   expectedWage    Float
   wageUnit        String         @default("MONTHLY") // DAILY or MONTHLY
+  currency        String         @default("ETB")
+  country         String         @default("ET")
   location        String
   bio             String?
   isAvailable     Boolean        @default(true)
@@ -99,52 +168,112 @@ model WorkerProfile {
 model JobListing {
   id               String             @id @default(cuid())
   employerId       String
+  organizationId   String?
   title            String
   description      String
   category         WorkerCategory
+  country          String             @default("ET")
   location         String
-  workersNeeded    Int                @default(1) // ለባለሃብቶች/አርሶ አደሮች ከ1 በላይ ሊሆን ይችላል
+  workersNeeded    Int                @default(1)
   wageAmount       Float
   wageUnit         String             @default("DAILY")
-  moderationStatus VerificationStatus @default(PENDING) // የውሸት ማስታወቂያ መቆጣጠሪያ
+  currency         String             @default("ETB")
+  moderationStatus VerificationStatus @default(PENDING)
   isOpen           Boolean            @default(true)
   createdAt        DateTime           @default(now())
 
-  employer  User       @relation(fields: [employerId], references: [id], onDelete: Cascade)
-  contracts Contract[]
+  employer     User             @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  organization Organization?    @relation(fields: [organizationId], references: [id])
+  applications JobApplication[]
+  contracts    Contract[]
+}
+
+model JobApplication {
+  id           String            @id @default(cuid())
+  jobId        String
+  workerId     String
+  coverNote    String?
+  proposedWage Float?
+  status       ApplicationStatus @default(APPLIED)
+  employerNote String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  job    JobListing @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  worker User       @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, workerId])
 }
 
 model Contract {
-  id                String         @id @default(cuid())
-  employerId        String
-  workerId          String
-  jobId             String?
-  agreedWage        Float
-  commissionRate    Float          @default(0.10) // 10% ቋሚ እና ግልጽ ኮሚሽን
-  commissionAmount  Float
-  totalEscrowAmount Float
-  status            ContractStatus @default(PENDING_PAYMENT)
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+  id                 String         @id @default(cuid())
+  employerId         String
+  workerId           String
+  organizationId     String?
+  jobId              String?
+  currency           String         @default("ETB")
+  agreedWage         Float
+  commissionRate     Float          @default(0.10) // Employer-paid 10% brokerage fee
+  commissionAmount   Float
+  totalEscrowAmount  Float
+  scopeOfWork        String?
+  startDate          DateTime?
+  endDate            DateTime?
+  employerAcceptedAt DateTime?
+  workerAcceptedAt   DateTime?
+  lockedAt           DateTime?
+  cancellationReason String?
+  cancelledById      String?
+  status             ContractStatus @default(PENDING_ACCEPTANCE)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
 
-  employer User               @relation("EmployerContracts", fields: [employerId], references: [id])
-  worker   User               @relation("WorkerContracts", fields: [workerId], references: [id])
-  job      JobListing?        @relation(fields: [jobId], references: [id])
-  escrow   EscrowTransaction?
-  reviews  Review[]
+  employer     User               @relation("EmployerContracts", fields: [employerId], references: [id])
+  worker       User               @relation("WorkerContracts", fields: [workerId], references: [id])
+  organization Organization?      @relation(fields: [organizationId], references: [id])
+  job          JobListing?        @relation(fields: [jobId], references: [id])
+  escrow       EscrowTransaction?
+  reviews      Review[]
+  disputes     Dispute[]
 }
 
 model EscrowTransaction {
   id            String       @id @default(cuid())
   contractId    String       @unique
+  currency      String       @default("ETB")
   amountHeld    Float
   commissionFee Float
-  paymentRef    String?      // Chapa ወይም Telebirr Reference
+  provider      String       @default("MANUAL") // CHAPA, TELEBIRR, ANBESSA_BANK, CBE, SIMULATION
+  paymentRef    String?
+  providerTxId  String?      @unique
   status        EscrowStatus @default(HELD)
+  verifiedAt    DateTime?
+  releasedAt    DateTime?
+  refundedAt    DateTime?
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
 
   contract Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+
+  @@index([paymentRef])
+}
+
+model Dispute {
+  id             String        @id @default(cuid())
+  contractId     String
+  openedById     String
+  reason         String
+  evidence       String?
+  status         DisputeStatus @default(OPEN)
+  resolutionNote String?
+  resolvedById   String?
+  resolvedAt     DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  contract   Contract @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  openedBy   User     @relation("OpenedDisputes", fields: [openedById], references: [id])
+  resolvedBy User?    @relation("ResolvedDisputes", fields: [resolvedById], references: [id])
 }
 
 model Review {
@@ -152,7 +281,7 @@ model Review {
   contractId String
   reviewerId String
   revieweeId String
-  rating     Int      // ከ 1 እስከ 5 ኮከብ
+  rating     Int
   comment    String?
   createdAt  DateTime @default(now())
 
@@ -161,12 +290,39 @@ model Review {
   reviewee User     @relation("ReceivedReviews", fields: [revieweeId], references: [id])
 }
 
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("INFO") // INFO, CONTRACT, PAYMENT, VERIFICATION, DISPUTE
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  targetType String
+  targetId   String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+}
+
 model OtpCode {
   id        String   @id @default(cuid())
-  target    String   // Phone number OR Email address
+  target    String
   channel   String   @default("SMS") // "SMS" or "EMAIL"
-  code      String
+  code      String   // SHA-256 hash of OTP
   purpose   String   // "REGISTER" or "RESET_PASSWORD"
+  attempts  Int      @default(0)
   expiresAt DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())

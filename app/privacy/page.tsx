@@ -15,29 +15,69 @@ export default function PrivacyPage() {
           <Lock className="h-6 w-6 text-emerald-600" />
           Privacy & Data Protection Policy
         </h1>
-        <p className="mt-2 text-xs text-slate-500">Effective Date: 2026</p>
+        <p className="mt-2 text-xs text-slate-500">
+          Effective Date: January 1, 2026 • Aligned with Ethiopian Personal Data
+          Protection Proclamation No. 1321/2024 & GDPR Principles
+        </p>
 
         <div className="mt-6 space-y-4 text-sm leading-relaxed">
           <p>
-            <strong>1. Data We Collect:</strong> We collect account details
-            (name, international phone number, optional email, city), worker
-            skills, verification documents (ID/license images, guarantor
-            contacts), and contract transaction logs.
+            <strong>1. Categories of Personal & Organizational Data:</strong> We
+            collect account identity data (full name, international E.164 phone
+            number, email address, country, city, preferred currency), company
+            registration & agency license records, worker professional profiles,
+            verification documents (National/Kebele ID, Passport, business
+            licenses, guarantor names and phone numbers), and contract/payment
+            audit records.
           </p>
           <p>
-            <strong>2. Protection of ID Documents:</strong> Uploaded identity
-            and guarantor documents are stored in private database records and
-            are strictly restricted to authorized platform administrators for
-            verification purposes—never exposed publicly.
+            <strong>2. Explicit Consent & Withdrawal:</strong> During
+            registration and identity verification upload, users explicitly
+            consent to identity, guarantor, and license processing. Users may
+            withdraw consent and initiate account deletion at any time directly
+            from their Dashboard (&ldquo;Delete My Account&rdquo;) provided no
+            funded or disputed contract is currently active.
           </p>
           <p>
-            <strong>3. Security Measures:</strong> Passwords are encrypted using
-            bcrypt hashing, authentication sessions use signed HTTP-only
-            cookies, and OTP endpoints are rate-limited against abuse.
+            <strong>3. Private Storage, Masking & Third-Party Sharing:</strong>{" "}
+            Uploaded identity documents are validated by file signature (magic
+            bytes), stored privately in encrypted database storage (never in
+            open public directories), and accessible only to the owner and
+            authorized administrators. Phone numbers are masked in public/browse
+            listings and revealed between matched parties only once Escrow is
+            funded. Limited metadata is shared strictly with licensed payment
+            gateways (e.g., Chapa) and OTP delivery providers (SMTP /
+            AfroMessage).
           </p>
           <p>
-            <strong>4. Contact & Deletion:</strong> Users may request review or
-            removal of their account data through the platform administrator.
+            <strong>4. Specific Data Retention Periods:</strong> Active account
+            and verification records are retained while the account remains open.
+            One-time verification codes (OTPs) are stored only as cryptographic
+            hashes and expire within 10 minutes. Upon user-initiated account
+            deletion, personal profile details and uploaded ID images are
+            permanently erased and PII is anonymized immediately (and within at
+            most 30 days for backup cycles), while financial, contract, and
+            Escrow audit records are retained in anonymized form for up to 5
+            years to comply with tax, anti-fraud, and accounting laws.
+          </p>
+          <p>
+            <strong>5. Security Controls & Breach Notification:</strong> All
+            traffic is encrypted in transit via HTTPS/TLS. Passwords use bcrypt
+            hashing, sessions use HMAC-signed HttpOnly cookies with server-side
+            session revocation, endpoints enforce rate limiting, and sensitive
+            actions are logged in an audit trail. In the event of a confirmed
+            personal data breach, affected users and relevant data protection
+            authorities will be notified within 72 hours.
+          </p>
+          <p>
+            <strong>
+              6. Your Rights (Access, Correction, Portability & Erasure):
+            </strong>{" "}
+            Users can directly export all their personal account records in JSON
+            format (&ldquo;Download My Data&rdquo;), revoke all active sessions
+            (&ldquo;Sign Out All Devices&rdquo;), or permanently delete and
+            anonymize their account from the Dashboard, or contact the platform
+            Data Protection Administrator.
           </p>
         </div>
       </div>

@@ -8,30 +8,31 @@ import {
   Tractor,
   HardHat,
   Briefcase,
+  Building2,
   Loader2,
   KeyRound,
   Mail,
   Smartphone,
 } from "lucide-react";
 import { useLang } from "@/components/LanguageProvider";
-import { COUNTRY_CODES } from "@/lib/phone";
+import { COUNTRIES, COUNTRY_CODES } from "@/lib/phone";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency";
 
 type Mode = "login" | "register" | "reset";
 type OtpChannel = "EMAIL" | "SMS";
-type RoleOption = "HOUSEHOLD" | "INVESTOR_FARMER" | "WORKER" | "BROKER";
+type RoleOption =
+  | "HOUSEHOLD"
+  | "INVESTOR_FARMER"
+  | "COMPANY"
+  | "WORKER"
+  | "BROKER";
 
-const roleIcons: Record<RoleOption, typeof Home> = {
-  HOUSEHOLD: Home,
-  INVESTOR_FARMER: Tractor,
-  WORKER: HardHat,
-  BROKER: Briefcase,
-};
-
-const roleKeys: RoleOption[] = [
-  "HOUSEHOLD",
-  "INVESTOR_FARMER",
-  "WORKER",
-  "BROKER",
+const roleItems: { key: RoleOption; label: string; icon: typeof Home }[] = [
+  { key: "COMPANY", label: "Company / Enterprise", icon: Building2 },
+  { key: "HOUSEHOLD", label: "Household / Family", icon: Home },
+  { key: "INVESTOR_FARMER", label: "Farm / Investor", icon: Tractor },
+  { key: "WORKER", label: "Worker / Skilled", icon: HardHat },
+  { key: "BROKER", label: "Licensed Agency", icon: Briefcase },
 ];
 
 export default function AuthBox() {
@@ -41,13 +42,18 @@ export default function AuthBox() {
   const [otpChannel, setOtpChannel] = useState<OtpChannel>("EMAIL");
   const [countryCode, setCountryCode] = useState("+251");
   const [customCode, setCustomCode] = useState("+");
+  const [country, setCountry] = useState("ET");
+  const [preferredCurrency, setPreferredCurrency] = useState("ETB");
   const [fullName, setFullName] = useState("");
+  const [companyName, setCompanyName] = useState("");
+  const [registrationNumber, setRegistrationNumber] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [city, setCity] = useState("");
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
-  const [role, setRole] = useState<RoleOption>("HOUSEHOLD");
+  const [consentGiven, setConsentGiven] = useState(false);
+  const [role, setRole] = useState<RoleOption>("COMPANY");
 
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -57,6 +63,15 @@ export default function AuthBox() {
 
   const activeCountryCode =
     countryCode === "OTHER" ? customCode : countryCode;
+
+  function handleCountryCodeChange(newCode: string) {
+    setCountryCode(newCode);
+    const match = COUNTRY_CODES.find((c) => c.code === newCode);
+    if (match) {
+      setCountry(match.iso);
+      setPreferredCurrency(match.defaultCurrency);
+    }
+  }
 
   async function handleSendOtp() {
     setError("");
@@ -92,7 +107,7 @@ export default function AuthBox() {
       } else if (data.mode === "demo" && data.demoCode) {
         setDemoOtp(data.demoCode);
         setInfo(
-          `Demo ${otpChannel} Mode: Enter the 6-digit verification code below.`
+          `Development ${otpChannel} Mode: Enter the 6-digit verification code below.`
         );
       } else {
         setInfo(
@@ -151,12 +166,18 @@ export default function AuthBox() {
               fullName,
               phone,
               countryCode: activeCountryCode,
+              country,
+              preferredCurrency,
               email,
               password,
               role,
               city,
               otpCode,
               otpChannel,
+              consentGiven,
+              companyName: role === "COMPANY" ? companyName : undefined,
+              registrationNumber:
+                role === "COMPANY" ? registrationNumber : undefined,
             }
           : { phone, countryCode: activeCountryCode, password };
 
@@ -173,7 +194,13 @@ export default function AuthBox() {
         return;
       }
 
-      window.location.assign("/");
+      if (data.user?.role === "ADMIN") {
+        window.location.assign("/admin");
+      } else if (data.user?.role === "COMPANY") {
+        window.location.assign("/company");
+      } else {
+        window.location.assign("/dashboard");
+      }
     } catch {
       setError("Network error. Please try again.");
       setLoading(false);
@@ -251,7 +278,7 @@ export default function AuthBox() {
 
       {demoOtp && (
         <div className="mb-3 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-center text-xs text-blue-900">
-          Demo OTP:{" "}
+          Dev OTP:{" "}
           <strong className="text-base tracking-widest">{demoOtp}</strong>
         </div>
       )}
@@ -263,17 +290,16 @@ export default function AuthBox() {
               <label className="mb-1 block text-xs font-bold text-slate-700">
                 {t.auth.accountType}
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                {roleKeys.map((rKey) => {
-                  const Icon = roleIcons[rKey];
-                  const active = role === rKey;
-                  const infoRole = t.auth.roles[rKey];
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {roleItems.map((item) => {
+                  const Icon = item.icon;
+                  const active = role === item.key;
                   return (
                     <button
-                      key={rKey}
+                      key={item.key}
                       type="button"
-                      onClick={() => setRole(rKey)}
-                      className={`rounded-xl border p-2.5 text-left transition ${
+                      onClick={() => setRole(item.key)}
+                      className={`rounded-xl border p-2 text-left transition ${
                         active
                           ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600"
                           : "border-slate-200 hover:border-slate-300"
@@ -284,14 +310,34 @@ export default function AuthBox() {
                           active ? "text-emerald-700" : "text-slate-500"
                         }`}
                       />
-                      <div className="text-[11px] font-bold text-slate-900">
-                        {infoRole.label}
+                      <div className="text-[11px] font-bold leading-tight text-slate-900">
+                        {item.label}
                       </div>
                     </button>
                   );
                 })}
               </div>
             </div>
+
+            {role === "COMPANY" && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  placeholder="Company / Agency Legal Name"
+                  value={companyName}
+                  onChange={(e) => setCompanyName(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                />
+                <input
+                  type="text"
+                  placeholder="Business Reg / License No. (Optional)"
+                  value={registrationNumber}
+                  onChange={(e) => setRegistrationNumber(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            )}
 
             <div className="grid gap-2 sm:grid-cols-2">
               <input
@@ -309,6 +355,31 @@ export default function AuthBox() {
                 onChange={(e) => setCity(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
               />
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                {COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={preferredCurrency}
+                onChange={(e) => setPreferredCurrency(e.target.value)}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+              >
+                {SUPPORTED_CURRENCIES.map((cur) => (
+                  <option key={cur.code} value={cur.code}>
+                    {cur.code} — {cur.name}
+                  </option>
+                ))}
+              </select>
             </div>
           </>
         )}
@@ -328,7 +399,7 @@ export default function AuthBox() {
               }`}
             >
               <Mail className="h-3.5 w-3.5" />
-              Email OTP (Free)
+              Email OTP
             </button>
             <button
               type="button"
@@ -351,12 +422,14 @@ export default function AuthBox() {
         {(mode !== "reset" || otpChannel === "SMS") && (
           <div>
             <label className="mb-1 block text-xs font-bold text-slate-700">
-              {t.auth.phone} (Any Country)
+              {mode === "login"
+                ? "Phone Number or Email"
+                : `${t.auth.phone} (Any Country)`}
             </label>
             <div className="flex gap-1.5">
               <select
                 value={countryCode}
-                onChange={(e) => setCountryCode(e.target.value)}
+                onChange={(e) => handleCountryCodeChange(e.target.value)}
                 className="w-36 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs"
               >
                 {COUNTRY_CODES.map((c) => (
@@ -378,9 +451,11 @@ export default function AuthBox() {
               )}
 
               <input
-                type="tel"
+                type={mode === "login" ? "text" : "tel"}
                 required
-                placeholder="911223344"
+                placeholder={
+                  mode === "login" ? "911223344 or email@co.com" : "911223344"
+                }
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
@@ -401,7 +476,8 @@ export default function AuthBox() {
           </div>
         )}
 
-        {(mode === "register" || (mode === "reset" && otpChannel === "EMAIL")) && (
+        {(mode === "register" ||
+          (mode === "reset" && otpChannel === "EMAIL")) && (
           <div className="flex gap-1.5">
             <input
               type="email"
@@ -443,13 +519,47 @@ export default function AuthBox() {
         <input
           type="password"
           required
+          minLength={mode === "login" ? 1 : 8}
           placeholder={
-            mode === "reset" ? "New Password (min 6 chars)" : t.auth.password
+            mode === "reset"
+              ? "New Password (min 8 chars)"
+              : mode === "register"
+              ? "Password (min 8 characters)"
+              : t.auth.password
           }
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
         />
+
+        {mode === "register" && (
+          <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-[11px] text-slate-600">
+            <input
+              type="checkbox"
+              required
+              checked={consentGiven}
+              onChange={(e) => setConsentGiven(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 accent-emerald-600"
+            />
+            <span>
+              I agree to the{" "}
+              <Link
+                href="/terms"
+                className="font-semibold text-emerald-700 underline"
+              >
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link
+                href="/privacy"
+                className="font-semibold text-emerald-700 underline"
+              >
+                Privacy Policy
+              </Link>
+              , and consent to identity verification processing.
+            </span>
+          </label>
+        )}
 
         {mode === "login" && (
           <div className="text-right">
@@ -480,18 +590,6 @@ export default function AuthBox() {
             ? "Update Password"
             : t.auth.signInBtn}
         </button>
-
-        <p className="text-center text-[11px] text-slate-400">
-          By continuing, you agree to our{" "}
-          <Link href="/terms" className="underline hover:text-slate-600">
-            Terms
-          </Link>{" "}
-          &{" "}
-          <Link href="/privacy" className="underline hover:text-slate-600">
-            Privacy Policy
-          </Link>
-          .
-        </p>
       </form>
     </div>
   );

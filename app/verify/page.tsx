@@ -21,6 +21,7 @@ interface VerificationDoc {
   docImageUrl: string;
   guarantorName: string | null;
   guarantorPhone: string | null;
+  guarantorVerified: boolean;
   status: "PENDING" | "APPROVED" | "REJECTED";
   adminNote: string | null;
 }
@@ -32,6 +33,7 @@ export default function VerifyPage() {
   const [docNumber, setDocNumber] = useState("");
   const [guarantorName, setGuarantorName] = useState("");
   const [guarantorPhone, setGuarantorPhone] = useState("");
+  const [consentGiven, setConsentGiven] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [docs, setDocs] = useState<VerificationDoc[]>([]);
   const [loading, setLoading] = useState(false);
@@ -66,6 +68,13 @@ export default function VerifyPage() {
       return;
     }
 
+    if (!consentGiven) {
+      setError(
+        "Please confirm consent for private identity & guarantor verification."
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const formData = new FormData();
@@ -73,6 +82,7 @@ export default function VerifyPage() {
       formData.append("docNumber", docNumber);
       formData.append("guarantorName", guarantorName);
       formData.append("guarantorPhone", guarantorPhone);
+      formData.append("consentGiven", "true");
       formData.append("file", file);
 
       const res = await fetch("/api/verify", {
@@ -84,10 +94,13 @@ export default function VerifyPage() {
       if (!res.ok) {
         setError(data.error || "Upload failed");
       } else {
-        setSuccess("Verification submitted! Admin will review it shortly.");
+        setSuccess(
+          "Verification submitted privately! Admin will review your document shortly."
+        );
         setDocNumber("");
         setGuarantorName("");
         setGuarantorPhone("");
+        setConsentGiven(false);
         setFile(null);
         setRefreshKey((k) => k + 1);
       }
@@ -149,8 +162,9 @@ export default function VerifyPage() {
                 >
                   <option value="NATIONAL_ID">National / Fayda ID</option>
                   <option value="KEBELE_ID">Kebele ID</option>
+                  <option value="PASSPORT">International Passport</option>
                   <option value="BUSINESS_LICENSE">
-                    Broker Business License
+                    Company / Agency Business License
                   </option>
                 </select>
               </div>
@@ -190,7 +204,7 @@ export default function VerifyPage() {
                 </label>
                 <input
                   type="tel"
-                  placeholder="e.g., 0911000000"
+                  placeholder="e.g., +251911000000"
                   value={guarantorPhone}
                   onChange={(e) => setGuarantorPhone(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:border-emerald-500 focus:outline-none"
@@ -200,19 +214,31 @@ export default function VerifyPage() {
 
             <div>
               <label className="mb-1 block text-sm font-semibold text-slate-700">
-                {t.verify.uploadLabel}
+                Upload ID / License Photo (JPG, PNG, WEBP — Max 2MB)
               </label>
               <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-sm text-slate-600 hover:border-emerald-500">
                 <FileUp className="h-5 w-5 text-emerald-600" />
                 <span>{file ? file.name : t.verify.selectFile}</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   className="hidden"
                   onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
               </label>
             </div>
+
+            <label className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+              <input
+                type="checkbox"
+                checked={consentGiven}
+                onChange={(e) => setConsentGiven(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-emerald-600"
+              />
+              <span>
+                I explicitly consent to AmanWork privately storing and verifying my identity document and contacting my guarantor solely for employment trust & compliance checks. Files are validated and never stored in public directories.
+              </span>
+            </label>
 
             <button
               type="submit"
@@ -252,7 +278,8 @@ export default function VerifyPage() {
                       </p>
                       {doc.guarantorName && (
                         <p className="text-xs text-slate-500">
-                          {doc.guarantorName} ({doc.guarantorPhone})
+                          Guarantor: {doc.guarantorName} ({doc.guarantorPhone})
+                          {doc.guarantorVerified && " • Guarantor Verified"}
                         </p>
                       )}
                       {doc.adminNote && (

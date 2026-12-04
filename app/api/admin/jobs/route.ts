@@ -1,20 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
-
-async function checkAdmin() {
-  const session = await getCurrentUser();
-  if (!session) return null;
-  const user = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: { id: true, role: true },
-  });
-  if (!user || user.role !== "ADMIN") return null;
-  return user;
-}
+import { getClientIp, requireAdmin } from "@/lib/auth";
+import { createNotification, recordAuditLog } from "@/lib/audit";
 
 export async function GET() {
-  const admin = await checkAdmin();
+  const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
@@ -24,6 +14,9 @@ export async function GET() {
       employer: {
         select: { fullName: true, phone: true, role: true, isVerified: true },
       },
+      organization: {
+        select: { id: true, name: true, verificationStatus: true },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -32,7 +25,7 @@ export async function GET() {
 }
 
 export async function PATCH(req: Request) {
-  const admin = await checkAdmin();
+  const admin = await requireAdmin();
   if (!admin) {
     return NextResponse.json({ error: "Admin access required" }, { status: 403 });
   }
@@ -43,9 +36,29 @@ export async function PATCH(req: Request) {
   }
 
   const job = await prisma.jobListing.update({
-    where: { id: jobId },
+    where: { id: String(jobId) },
     data: { moderationStatus: status },
   });
+
+  await Promise.all([
+    createNotification({
+      userId: job.employerId,
+      title: `Job Listing ${status}: ${job.title}`,
+      message:
+        status === "APPROVED"
+          ? "Your job posting passed anti-fraud review and is now visible to workers."
+          : "Your job posting was rejected during moderation review.",
+      type: "INFO",
+      link: "/jobs",
+    }),
+    recordAuditLog({
+      actorId: admin.id,
+      action: `JOB_${status}`,
+      targetType: "JobListing",
+      targetId: job.id,
+      ipAddress: getClientIp(req),
+    }),
+  ]);
 
   return NextResponse.json({ job });
 }
